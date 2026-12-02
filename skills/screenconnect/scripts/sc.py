@@ -89,7 +89,9 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
@@ -371,10 +373,35 @@ def config_source():
     return "none", None
 
 
+def is_sops(cfg):
+    """True for a SOPS-encrypted JSON file: a top-level "sops" object carrying a "mac"."""
+    return isinstance(cfg, dict) and isinstance(cfg.get("sops"), dict) and "mac" in cfg["sops"]
+
+
+def sops_decrypt(path):
+    """Decrypt a SOPS-encrypted config in memory with the sops CLI; plaintext never touches disk.
+
+    sops finds its key the usual way (SOPS_AGE_KEY, SOPS_AGE_KEY_FILE, SOPS_AGE_KEY_CMD, or its default key
+    file), so a repo that commits its Configs/ encrypted can point SC_CONFIG straight at the file.
+    """
+    if not shutil.which("sops"):
+        die("ERROR: " + path + " is SOPS-encrypted, but the sops CLI is not installed.")
+    try:
+        r = subprocess.run(["sops", "decrypt", "--input-type", "json", "--output-type", "json", path],
+                           capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        die("ERROR: sops could not decrypt " + path + ": " + str(e))
+    if r.returncode != 0:
+        die("ERROR: sops could not decrypt " + path + " (is this machine's key a recipient?): "
+            + r.stderr.decode("utf-8", "replace").strip())
+    return json.loads(r.stdout.decode("utf-8"))
+
+
 def load_config(value):
     if isinstance(value, str):
         with open(value, encoding="utf-8") as f:
-            return json.load(f)
+            cfg = json.load(f)
+        return sops_decrypt(value) if is_sops(cfg) else cfg
     return value
 
 

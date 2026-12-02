@@ -66,6 +66,7 @@ For CI, cron, or a serverless runner, set `SC_URL` and `SC_AUTH_SECRET` (plus op
 1. `SC_URL` + `SC_AUTH_SECRET` env vars (+ optional `SC_EXTENSION_ID`, `SC_ORIGIN`)
 2. `CLAUDE_PLUGIN_OPTION_SC_*` - plugin user config, when the host exports it
 3. `SC_CONFIG` env var - path to a `screenconnect-config.json` file
+   (the file may be [SOPS](https://github.com/getsops/sops)-encrypted, e.g. from a repo that commits its `Configs/` encrypted: sc.py decrypts it in memory with the `sops` CLI, which finds its key through `SOPS_AGE_KEY`, `SOPS_AGE_KEY_FILE` or `SOPS_AGE_KEY_CMD`)
 4. Any mounted `*/mnt/Configs/screenconnect-config.json` (the Cowork folder-mount convention - connect a folder containing this file)
 5. `~/.config/screenconnect/screenconnect-config.json` - what `setup` and the hook write
 

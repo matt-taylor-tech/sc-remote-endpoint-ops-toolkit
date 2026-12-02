@@ -776,6 +776,32 @@ class TestUnits(unittest.TestCase):
     def test_parse_targets(self):
         self.assertEqual(sc.parse_targets("a, b,,A  c"), ["a", "b", "c"])
 
+    def test_load_config_sops(self):
+        plain = {"url": "https://x.example", "extension_id": "e", "auth_secret": "s"}
+        enc = {"url": "https://x.example", "extension_id": "ENC[x]", "auth_secret": "ENC[y]",
+               "sops": {"mac": "ENC[z]", "age": []}}
+        d = tempfile.mkdtemp()
+        try:
+            p_plain, p_enc = os.path.join(d, "plain.json"), os.path.join(d, "enc.json")
+            for p, c in ((p_plain, plain), (p_enc, enc)):
+                with open(p, "w", encoding="utf-8") as f:
+                    json.dump(c, f)
+            ran = subprocess.CompletedProcess([], 0, json.dumps(plain).encode(), b"")
+            with patch.object(sc.shutil, "which", return_value="sops"),                     patch.object(sc.subprocess, "run", return_value=ran) as run:
+                self.assertEqual(sc.load_config(p_plain), plain)
+                run.assert_not_called()
+                self.assertEqual(sc.load_config(p_enc), plain)
+                self.assertEqual(run.call_args[0][0][:2], ["sops", "decrypt"])
+            bad = subprocess.CompletedProcess([], 1, b"", b"no identity matched")
+            with patch.object(sc.shutil, "which", return_value="sops"),                     patch.object(sc.subprocess, "run", return_value=bad),                     redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+                sc.load_config(p_enc)
+            self.assertIn("no identity matched", err.getvalue())
+            with patch.object(sc.shutil, "which", return_value=None),                     redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+                sc.load_config(p_enc)
+            self.assertIn("not installed", err.getvalue())
+        finally:
+            shutil.rmtree(d)
+
 
 if __name__ == "__main__":
     unittest.main()
